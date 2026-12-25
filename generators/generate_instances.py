@@ -37,14 +37,14 @@ def generate(profile):
     old = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     manifest = {}
     for name, (family, n, i, big) in specs(cfg).items():
-        seed, d = iu.make(config["master_seed"], family, n, i, big)
+        seed, d, violation = iu.make(config["master_seed"], family, n, i, big)
         text = iu.to_text(d, f"{name} seed={seed}")
         digest = iu.sha256(text)
         if name in old and old[name]["sha256"] != digest:
             raise SystemExit(f"{name}: regenerated instance differs from the recorded hash")
         (out / f"{name}.txt").write_text(text, newline="\n")
         manifest[name] = {"family": family, "n": n, "index": i, "M": big, "seed": seed,
-                          "is_metric": iu.is_metric(d), "worst_violation": iu.worst_violation(d),
+                          "is_metric": iu.is_metric(d, violation), "worst_violation": violation,
                           "sha256": digest}
     manifest_path.write_text(json.dumps(manifest, indent=1) + "\n", newline="\n")
     print(f"{len(manifest)} instances verified and written to {out}")

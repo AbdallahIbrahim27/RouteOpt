@@ -88,17 +88,19 @@ def worst_violation(d):
     return max(0.0, max(float((d - d[:, k, None] - d[None, k, :]).max()) for k in range(len(d))))
 
 
-def is_metric(d):
-    return worst_violation(d) <= REL_TOL * max(1.0, float(d.max()))
+def is_metric(d, violation=None):
+    violation = worst_violation(d) if violation is None else violation
+    return violation <= REL_TOL * max(1.0, float(d.max()))
 
 
 def verify(family, d):
-    """Raise if an instance does not have the properties its family promises."""
+    """Raise if an instance lacks the properties its family promises; return its worst violation."""
     n = len(d)
     off = d[~np.eye(n, dtype=bool)]
     if not (np.isfinite(d).all() and (np.diag(d) == 0).all() and (off > 0).all() and (d == d.T).all()):
         raise ValueError(f"{family}: malformed matrix")
-    if is_metric(d) != (family in METRIC):
+    violation = worst_violation(d)
+    if is_metric(d, violation) != (family in METRIC):
         raise ValueError(f"{family}: wrong metric status")
     if family == "adversarial":
         leaf = d[1:, 1:][~np.eye(n - 1, dtype=bool)]
@@ -106,6 +108,7 @@ def verify(family, d):
             raise ValueError("adversarial: star is not the unique MST")
         if not all(d[i, i + 1] == d.max() for i in range(1, n - 1)):
             raise ValueError("adversarial: preorder does not use the expensive edges")
+    return violation
 
 
 def make(master_seed, family, n, index, big=None):
@@ -118,8 +121,7 @@ def make(master_seed, family, n, index, big=None):
         d = nonmetric(rng, n)
     else:
         d = METRIC[family](rng, n)
-    verify(family, d)
-    return seed, d
+    return seed, d, verify(family, d)
 
 
 def to_text(d, comment):

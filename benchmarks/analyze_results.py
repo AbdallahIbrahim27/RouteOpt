@@ -93,9 +93,11 @@ def checks(rows, recs):
     """Validation facts. Raises if a theorem or oracle check fails."""
     ok = [r for r in rows if r["status"] == "ok"]
     bf = {r["instance"]: r["cost"] for r in recs if r["algorithm"] == "brute-force"}
-    pairs = [(bf[r["instance"]], r["cost"]) for r in recs if r["algorithm"] == "held-karp" and r["instance"] in bf]
+    # Two blocks share some instances, so everything is counted once per instance.
+    unique = {(r["instance"], r["algorithm"]): r for r in recs}.values()
+    pairs = [(bf[r["instance"]], r["cost"]) for r in unique if r["algorithm"] == "held-karp" and r["instance"] in bf]
     worst = max(abs(a - b) / a for a, b in pairs)
-    bound = [r for r in recs if r["algorithm"] == "mst-double-tree" and r["metric"]]
+    bound = [r for r in unique if r["algorithm"] == "mst-double-tree" and r["metric"]]
     with_opt = [r for r in bound if r["opt"]]
     c = {"runs": len(rows), "runs_ok": len(ok), "all_tours_valid": all(r["tour_valid"] == "True" for r in ok),
          "oracle_instances": len(pairs), "oracle_max_relative_difference": worst,
@@ -297,13 +299,13 @@ def evidence(rows, recs, chk, h, env, profile):
                    [[NAME[a], n, s, e or "–", c] for (a, n, s, e), c in sorted(cnt.items(), key=str)]))
     L += ["## Validation\n", table(["Check", "Value"], [[k, v] for k, v in chk.items()])]
 
-    L.append("## Runtime (ms per call)\n")
+    L.append("## Runtime (µs per call)\n")
     ns = sorted({r["n"] for r in scal})
     csv_rows, body = [], []
     for n in ns:
         line_ = [n]
         for a in ALGS:
-            v = [r["ms"] for r in scal if r["algorithm"] == a and r["n"] == n]
+            v = [1000 * r["ms"] for r in scal if r["algorithm"] == a and r["n"] == n]
             line_.append("{} [{}, {}]".format(*map(f3, quartiles(v))) if v else "–")
         body.append(line_)
     L.append(table(["n"] + [NAME[a] for a in ALGS], body))
@@ -358,6 +360,24 @@ def evidence(rows, recs, chk, h, env, profile):
     L.append("Which method was cheaper on the same instance (descriptive, not a registered hypothesis):\n")
     L.append(table(["Family", "Nearest neighbor", "MST double-tree", "Equal"], body))
 
+    L.append("## Exploratory description (post hoc, no hypothesis tested)\n")
+    body = []
+    for f in METRIC:
+        v = [r for r in q if r["family"] == f]
+        slack = quartiles([r["opt"] / r["lb"] for r in v if r["algorithm"] == "mst-double-tree"])
+        gaps = [f"{st.median(r['gap'] for r in v if r['algorithm'] == 'nearest-neighbor' and r['n'] == n):.1f}"
+                for n in sorted({r["n"] for r in v})]
+        body.append([f, "{:.2f} [{:.2f}, {:.2f}]".format(*slack), *gaps])
+    L.append(table(["Family", "OPT / MST weight"] + [f"NN median gap (%), n = {n}" for n in sorted({r["n"] for r in q})], body))
+    runs = defaultdict(list)
+    for r in rows:
+        if r["status"] == "ok" and r["block"] == "scaling":
+            runs[r["algorithm"], r["instance"]].append(r["runtime_ms"])
+    noise = {a: st.median((max(v) - min(v)) / st.median(v) for (b, _), v in runs.items() if b == a) for a in ALGS}
+    noise_text = "Timing noise, (max - min) / median of the repeats, median over instances: " + \
+        ", ".join(f"{NAME[a]} {100 * x:.0f}%" for a, x in noise.items()) + ".\n"
+
+    L[L.index("## Runtime (µs per call)\n"):L.index("## Runtime (µs per call)\n")] = [noise_text]
     L.append("## Quality with unknown optimum: ratio to the MST lower bound\n")
     L.append("MST ≤ OPT, so these values overstate the true ratio. They are not optimality gaps.\n")
     body = [[n, f, *["{:.3f} [{:.3f}, {:.3f}]".format(*quartiles([r["lb_ratio"] for r in scal if (r["n"], r["family"], r["algorithm"]) == (n, f, a)]))
@@ -369,7 +389,9 @@ def evidence(rows, recs, chk, h, env, profile):
     for n in sorted({r["n"] for r in scal if r["family"] == "nonmetric" and r["opt"]}):
         cells = [quartiles([r["ratio"] for r in scal if (r["n"], r["family"], r["algorithm"]) == (n, "nonmetric", a)]) for a in ALGS[2:]]
         body.append([n, *["{:.2f} [{:.2f}, {:.2f}]".format(*c) for c in cells]])
-    L.append("Random non-metric matrices, ratio to the optimum:\n")
+    v = [r["ratio"] for r in scal if r["family"] == "nonmetric" and r["algorithm"] == "mst-double-tree" and r["opt"]]
+    L.append(f"Random non-metric matrices: the double-tree ratio exceeded 2 on {sum(x > 2 for x in v)} of {len(v)} "
+             f"instances (maximum {max(v):.2f}). Ratio to the optimum:\n")
     L.append(table(["n", "MST double-tree", "Nearest neighbor"], body))
     adv = [r for r in recs if r["family"] == "adversarial"]
     ms = sorted({r["M"] for r in adv})

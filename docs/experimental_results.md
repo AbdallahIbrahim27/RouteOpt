@@ -23,31 +23,33 @@ Produced by `benchmarks/analyze_results.py` from the raw CSV. Values are medians
 | runs | 6310 |
 | runs_ok | 6295 |
 | all_tours_valid | True |
-| oracle_instances | 165 |
+| oracle_instances | 150 |
 | oracle_max_relative_difference | 0.0 |
-| metric_instances_with_optimum | 375 |
+| metric_instances_with_optimum | 315 |
 | max_ratio_metric_mst | 1.448106028751446 |
 | max_cost_over_mst_weight_metric | 1.9617591372930634 |
 | mst_lower_bound_violations | 0 |
 
-## Runtime (ms per call)
+Timing noise, (max - min) / median of the repeats, median over instances: Brute force 46%, Held–Karp 33%, MST double-tree 69%, Nearest neighbor 52%.
+
+## Runtime (µs per call)
 
 | n | Brute force | Held–Karp | MST double-tree | Nearest neighbor |
 |---|---|---|---|---|
-| 5 | 0.000763 [0.000718, 0.000847] | 0.000681 [0.00059, 0.000754] | 0.00138 [0.00131, 0.00146] | 0.000326 [0.000308, 0.000344] |
-| 7 | 0.017 [0.0157, 0.0174] | 0.00226 [0.0022, 0.00242] | 0.00117 [0.00107, 0.00126] | 0.000361 [0.000339, 0.000371] |
-| 9 | 1.45 [1.39, 1.5] | 0.0361 [0.0338, 0.0389] | 0.00148 [0.00136, 0.00159] | 0.000365 [0.000352, 0.000397] |
-| 10 | 12.8 [12.2, 13.6] | 0.102 [0.0966, 0.107] | 0.00163 [0.00159, 0.00176] | 0.000397 [0.000369, 0.000425] |
-| 11 | 136 [133, 144] | 0.226 [0.216, 0.238] | 0.00179 [0.00169, 0.00195] | 0.000417 [0.000396, 0.000443] |
-| 12 | – | 0.534 [0.5, 0.562] | 0.00194 [0.00187, 0.00221] | 0.000425 [0.000398, 0.000462] |
-| 14 | – | 2.6 [2.42, 2.78] | 0.00224 [0.00204, 0.00245] | 0.000497 [0.000463, 0.000528] |
-| 16 | – | 13.4 [12.9, 13.6] | 0.00264 [0.00248, 0.00295] | 0.000555 [0.000525, 0.000603] |
-| 18 | – | 63 [62.3, 64.7] | 0.00298 [0.00286, 0.00307] | 0.000621 [0.000574, 0.000648] |
-| 20 | – | – | 0.00341 [0.0031, 0.00362] | 0.00066 [0.000628, 0.00073] |
-| 50 | – | – | 0.0141 [0.0125, 0.0146] | 0.00295 [0.00281, 0.00313] |
-| 100 | – | – | 0.0526 [0.0504, 0.0581] | 0.0112 [0.0107, 0.0121] |
-| 200 | – | – | 0.21 [0.199, 0.241] | 0.0614 [0.0562, 0.0685] |
-| 500 | – | – | 1.19 [1.14, 1.28] | 0.359 [0.33, 0.403] |
+| 5 | 0.763 [0.718, 0.847] | 0.681 [0.59, 0.754] | 1.38 [1.31, 1.46] | 0.326 [0.308, 0.344] |
+| 7 | 17 [15.7, 17.4] | 2.26 [2.2, 2.42] | 1.17 [1.07, 1.26] | 0.361 [0.339, 0.371] |
+| 9 | 1,448 [1,390, 1,505] | 36.1 [33.8, 38.9] | 1.48 [1.36, 1.59] | 0.365 [0.352, 0.397] |
+| 10 | 12,795 [12,184, 13,553] | 102 [96.6, 107] | 1.63 [1.59, 1.76] | 0.397 [0.369, 0.425] |
+| 11 | 136,141 [132,938, 143,999] | 226 [216, 238] | 1.79 [1.69, 1.95] | 0.417 [0.396, 0.443] |
+| 12 | – | 534 [500, 562] | 1.94 [1.87, 2.21] | 0.425 [0.398, 0.462] |
+| 14 | – | 2,604 [2,424, 2,784] | 2.24 [2.04, 2.45] | 0.497 [0.463, 0.528] |
+| 16 | – | 13,376 [12,942, 13,593] | 2.64 [2.48, 2.95] | 0.555 [0.525, 0.603] |
+| 18 | – | 62,992 [62,327, 64,671] | 2.98 [2.86, 3.07] | 0.621 [0.574, 0.648] |
+| 20 | – | – | 3.41 [3.1, 3.62] | 0.66 [0.628, 0.73] |
+| 50 | – | – | 14.1 [12.5, 14.6] | 2.95 [2.81, 3.13] |
+| 100 | – | – | 52.6 [50.4, 58.1] | 11.2 [10.7, 12.1] |
+| 200 | – | – | 210 [199, 241] | 61.4 [56.2, 68.5] |
+| 500 | – | – | 1,192 [1,139, 1,280] | 359 [330, 403] |
 
 ## Growth compared with theory
 
@@ -126,6 +128,14 @@ Which method was cheaper on the same instance (descriptive, not a registered hyp
 | clustered | 44 | 31 | 5 |
 | grid | 57 | 18 | 5 |
 
+## Exploratory description (post hoc, no hypothesis tested)
+
+| Family | OPT / MST weight | NN median gap (%), n = 10 | NN median gap (%), n = 12 | NN median gap (%), n = 14 | NN median gap (%), n = 16 |
+|---|---|---|---|---|---|
+| uniform | 1.33 [1.25, 1.39] | 6.8 | 8.0 | 8.8 | 15.4 |
+| clustered | 1.61 [1.50, 1.71] | 4.7 | 4.5 | 7.1 | 6.7 |
+| grid | 1.25 [1.20, 1.28] | 7.1 | 10.0 | 9.9 | 13.3 |
+
 ## Quality with unknown optimum: ratio to the MST lower bound
 
 MST ≤ OPT, so these values overstate the true ratio. They are not optimality gaps.
@@ -150,7 +160,7 @@ MST ≤ OPT, so these values overstate the true ratio. They are not optimality g
 
 ## Non-metric inputs
 
-Random non-metric matrices, ratio to the optimum:
+Random non-metric matrices: the double-tree ratio exceeded 2 on 12 of 45 instances (maximum 3.32). Ratio to the optimum:
 
 | n | MST double-tree | Nearest neighbor |
 |---|---|---|

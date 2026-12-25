@@ -23,7 +23,7 @@ regeneration stops if a hash differs.
 | adversarial | H4 | 5 × 5 per n and M |
 | limits | shows a timeout (brute force n = 13, 2 s) and unsupported sizes | 5 × 1 |
 
-The quality block uses one run because costs are deterministic; the scaling block confirms that repeated runs
+The first five quality instances of each family and size are the scaling instances. The quality block uses one run because costs are deterministic; the scaling block confirms that repeated runs
 return identical tours. Its timings are not used. The limits block is not used for any timing statement.
 
 ## Measurement

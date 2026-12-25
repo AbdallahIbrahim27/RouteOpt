@@ -3,9 +3,9 @@
   "runs": 6310,
   "runs_ok": 6295,
   "all_tours_valid": true,
-  "oracle_instances": 165,
+  "oracle_instances": 150,
   "oracle_max_relative_difference": 0.0,
-  "metric_instances_with_optimum": 375,
+  "metric_instances_with_optimum": 315,
   "max_ratio_metric_mst": 1.448106028751446,
   "max_cost_over_mst_weight_metric": 1.9617591372930634,
   "mst_lower_bound_violations": 0

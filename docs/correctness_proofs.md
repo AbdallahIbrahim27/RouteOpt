@@ -27,7 +27,7 @@ For a nonempty set S of non-depot cities and u ∈ S, let C(S,u) be the minimum 
 at 0, visits exactly the cities of S once each, and ends at u.
 
     C({u}, u) = d(0,u)
-    C(S, u)   = min over v ∈ S\{u} of  C(S\{u}, v) + d(v,u)      for |S| ≥ 2
+    C(S, u)   = min over v ∈ S∖{u} of  C(S∖{u}, v) + d(v,u)      for |S| ≥ 2
     OPT       = min over u of  C({1..n-1}, u) + d(u,0)
 
 **Claim.** After a mask is processed, `dp[mask][u]` = C(S,u) for the set S it represents.
@@ -35,14 +35,14 @@ at 0, visits exactly the cities of S once each, and ends at u.
 *Proof by induction on |S|.* For |S| = 1 the only path is 0 → u, which is the base case. Let |S| ≥ 2.
 
 (≥) Take an optimal path for C(S,u) and let v be the city before u. Removing u leaves a path from 0 that
-visits exactly S\{u} and ends at v, so it costs at least C(S\{u},v). Hence
-C(S,u) ≥ C(S\{u},v) + d(v,u), which is at least the minimum in the recurrence.
+visits exactly S∖{u} and ends at v, so it costs at least C(S∖{u},v). Hence
+C(S,u) ≥ C(S∖{u},v) + d(v,u), which is at least the minimum in the recurrence.
 
-(≤) For any v ∈ S\{u}, an optimal path for C(S\{u},v) followed by the edge (v,u) is a feasible path for
+(≤) For any v ∈ S∖{u}, an optimal path for C(S∖{u},v) followed by the edge (v,u) is a feasible path for
 (S,u). Hence C(S,u) is at most every term in the minimum.
 
 So the recurrence is exact. By the induction hypothesis the smaller values are correct, and they are
-ready in time: the mask of S\{u} is numerically smaller than the mask of S, and masks are processed in
+ready in time: the mask of S∖{u} is numerically smaller than the mask of S, and masks are processed in
 increasing order. ∎
 
 **Final step.** Every tour is a path through all non-depot cities that ends at some u, plus the edge
