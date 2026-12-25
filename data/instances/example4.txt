@@ -1,0 +1,6 @@
+# four cities, metric; worked by hand in docs/viva_prep_ar.md (optimum 8)
+4
+0 1 2 2
+1 0 1 3
+2 1 0 4
+2 3 4 0

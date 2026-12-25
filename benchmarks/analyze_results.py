@@ -215,7 +215,7 @@ def plots(recs, out):
     for ax, t, y in zip(axes, ["Measured peak memory of the process", "Calculated solver arrays"],
                         ["Peak working set (MiB)", "Main arrays (KiB, log scale)"]):
         log_n(ax, ticks); ax.set_title(t); ax.set_ylabel(y)
-    axes[1].set_yscale("log"); axes[0].set_ylim(bottom=0); axes[1].legend(fontsize=8)
+    axes[1].set_yscale("log"); axes[0].set_ylim(0, axes[0].get_ylim()[1] * 1.08); axes[1].legend(fontsize=8)
     fig.tight_layout()
     save(fig, out, "memory_vs_n")
 
