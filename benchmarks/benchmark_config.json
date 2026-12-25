@@ -1,0 +1,39 @@
+{
+  "master_seed": 612,
+  "order_seed": 2026,
+  "timeout_ms": 60000,
+  "warmup_calls": 1,
+  "min_batch_ms": 2,
+  "profiles": {
+    "smoke": {
+      "blocks": [
+        {"name": "scaling", "families": ["uniform", "clustered", "grid", "nonmetric"], "instances": 2, "repeats": 2,
+         "algorithms": {"brute-force": [7, 10, 11], "held-karp": [7, 10, 11, 14],
+                        "mst-double-tree": [7, 10, 11, 14, 50], "nearest-neighbor": [7, 10, 11, 14, 50]}},
+        {"name": "quality", "families": ["uniform", "clustered", "grid"], "instances": 3, "repeats": 1,
+         "algorithms": {"held-karp": [10, 12], "mst-double-tree": [10, 12], "nearest-neighbor": [10, 12]}},
+        {"name": "adversarial", "families": ["adversarial"], "instances": 2, "repeats": 1, "M": [3, 5, 100],
+         "algorithms": {"brute-force": [8], "held-karp": [8], "mst-double-tree": [8], "nearest-neighbor": [8]}},
+        {"name": "limits", "families": ["uniform"], "instances": 1, "repeats": 1, "timeout_ms": 300,
+         "algorithms": {"brute-force": [13, 14], "held-karp": [21]}}
+      ]
+    },
+    "full": {
+      "blocks": [
+        {"name": "scaling", "families": ["uniform", "clustered", "grid", "nonmetric"], "instances": 5, "repeats": 5,
+         "algorithms": {"brute-force": [5, 7, 9, 10, 11],
+                        "held-karp": [5, 7, 9, 10, 11, 12, 14, 16, 18],
+                        "mst-double-tree": [5, 7, 9, 10, 11, 12, 14, 16, 18, 20, 50, 100, 200, 500],
+                        "nearest-neighbor": [5, 7, 9, 10, 11, 12, 14, 16, 18, 20, 50, 100, 200, 500]}},
+        {"name": "quality", "families": ["uniform", "clustered", "grid"], "instances": 20, "repeats": 1,
+         "algorithms": {"held-karp": [10, 12, 14, 16], "mst-double-tree": [10, 12, 14, 16],
+                        "nearest-neighbor": [10, 12, 14, 16]}},
+        {"name": "adversarial", "families": ["adversarial"], "instances": 5, "repeats": 5, "M": [3, 5, 10, 30, 100],
+         "algorithms": {"brute-force": [8, 10], "held-karp": [8, 10, 12],
+                        "mst-double-tree": [8, 10, 12], "nearest-neighbor": [8, 10, 12]}},
+        {"name": "limits", "families": ["uniform"], "instances": 5, "repeats": 1, "timeout_ms": 2000,
+         "algorithms": {"brute-force": [13, 14], "held-karp": [21]}}
+      ]
+    }
+  }
+}

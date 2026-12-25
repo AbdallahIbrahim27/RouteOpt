@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 data/smoke/
 report/*.html
+data/instances/smoke/
+data/instances/full/*_n200_*.txt
+data/instances/full/*_n500_*.txt
+data/raw/results.partial.csv
