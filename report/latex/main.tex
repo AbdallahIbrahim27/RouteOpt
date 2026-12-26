@@ -1,0 +1,459 @@
+% RouteOpt report. Works on Overleaf with the default compiler (pdfLaTeX).
+% The files in tables/ and figures/ come from the benchmark data (report/build_latex.py).
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,array}
+\usepackage{graphicx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- FILL IN YOUR DETAILS HERE ----------
+\newcommand{\studentname}{[FULL NAME]}
+\newcommand{\studentid}{[STUDENT ID]}
+\newcommand{\studentemail}{[UNIVERSITY EMAIL]}
+% -----------------------------------------------
+
+\graphicspath{{figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newcommand{\OPT}{\mathrm{OPT}}
+\newcommand{\MST}{\mathrm{MST}}
+\newcommand{\cost}{\mathrm{cost}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{RouteOpt: Exact, Approximation and Heuristic Algorithms for the Travelling Salesman Problem}
+\author{\studentname\\
+  {\normalsize ID: \studentid{} $\cdot$ Email: \studentemail}}
+\date{\normalsize CS612 Advanced Algorithms, MSc, Fall 2026\\
+  Cairo University, Faculty of Computers and AI}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study how four algorithms for the symmetric Travelling Salesman Problem trade solution quality for time and memory: brute-force enumeration, Held--Karp dynamic programming, the MST double-tree 2-approximation and the nearest neighbor heuristic. All were implemented in C++17 and measured in 6,310 runs on uniform, clustered, grid and non-metric inputs. Held--Karp matched the brute-force optimum on all 150 shared instances and was 126 times faster at $n=10$ and 603 times faster at $n=11$, but its table doubles with every city. On 240 metric instances with known optimum, the median ratio of the double-tree was between 1.09 and 1.22 per family, well below its proven bound of 2. Nearest neighbor was faster and had lower median ratios (1.06 to 1.12), without any constant guarantee. On a non-metric family that we construct and analyse, the double-tree ratio grows without limit; the measured median reached 52. The triangle inequality is therefore essential to the guarantee.
+\end{abstract}
+
+\section{Introduction}
+
+A maintenance team must visit $n$ locations once each, starting and ending at a depot, at minimum travel cost. This is the Travelling Salesman Problem (TSP). Known exact methods need exponential time, while fast methods give up optimality, with or without a proven limit on the loss. This project implements one method of each kind and studies the following question.
+
+\begin{quote}
+How do exact, approximation and greedy algorithms for symmetric TSP trade off runtime, memory and solution quality across instance sizes and distance structures, and how does violating the triangle inequality affect the MST double-tree guarantee?
+\end{quote}
+
+All four algorithms were written from scratch in C++17. From the standard library they use only containers and basic utilities (\texttt{vector}, \texttt{min}, \texttt{numeric\_limits}, \texttt{chrono}).
+
+\section{Problem formulation and assumptions}
+
+\textbf{Input.} The size parameter is the number of cities $n \ge 1$. City 0 is the depot. The distance matrix $d$ has real entries with $d(i,i)=0$, $d(i,j)=d(j,i)$, and $d(i,j)>0$ for $i \ne j$, because locations are distinct.
+
+\textbf{Output.} An order $(0, c_1, \dots, c_{n-1})$ containing every city once, with cost
+\[
+  \cost = d(0,c_1) + \sum_{i=1}^{n-2} d(c_i,c_{i+1}) + d(c_{n-1},0).
+\]
+$\OPT$ is the minimum cost over all $(n-1)!$ orders. For $n \ge 2$, $\OPT > 0$, so ratios are defined. The case $n=1$ has cost 0 and is excluded from ratios.
+
+\textbf{Metric assumption.} An instance is \emph{metric} if $d(i,j) \le d(i,k) + d(k,j)$ for all $i,j,k$. Only the double-tree guarantee needs this. The program tests all triples and reports whether the guarantee applies.
+
+\textbf{Numerical model.} Distances are doubles. Symmetry and triangle checks use the tolerance $10^{-9}\cdot\max(1,\max d)$, because rounding can break exact equalities such as three collinear grid points. Malformed matrices are rejected and never repaired.
+
+\section{Hypotheses}
+
+The hypotheses were committed to the Git repository before the benchmark code and any measurement (\path{docs/research_hypotheses.md}). Decisions use the median; no post hoc hypothesis was added.
+
+\begin{center}\small
+\begin{tabular}{@{}l L{0.50\textwidth} L{0.38\textwidth}@{}}
+\toprule
+ & Statement & Refuted if \\
+\midrule
+H1 & Held--Karp has a lower median runtime than brute force at $n=10$ and at $n=11$ & its median is equal or higher at either size \\
+H2 & The median double-tree ratio is at most 1.5 in each metric family & the median exceeds 1.5 in any family \\
+H3 & The largest difference between the family medians of the nearest neighbor gap is at least 5 percentage points & the largest difference is below 5 points \\
+H4 & On adversarial non-metric inputs the double-tree ratio exceeds 2 and increases with the edge weight $M$ & for some $n$ the median is $\le 2$ at some $M \ge 5$, or does not strictly increase with $M$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+H2 and H3 use $n = 10, 12, 14, 16$ with 20 instances per family and size. The bound $\cost \le 2\cdot\OPT$ is a theorem, not a hypothesis; it is checked separately on every metric run. H4 is also backed by a proof (Section~\ref{sec:nonmetric-proof}), so it tests theory and implementation together.
+
+\section{Algorithm design}
+
+The four methods cover the design space of the question: exhaustive search (exact, almost no memory), dynamic programming (exact, buys time with memory), approximation (polynomial with a proven bound) and greedy (polynomial, no optimality guarantee). All share one matrix type, one cost function and one tour checker. Ties are always broken by the smallest index, so results are deterministic.
+
+\subsection{Brute force}
+
+\begin{algorithm}[H]
+\caption{Brute-force enumeration}
+\begin{algorithmic}[1]
+\Procedure{Extend}{$path, cost$}
+  \If{$path$ contains all cities}
+    \State $total \gets cost + d(last, 0)$
+    \If{$total < best$} \State $best \gets total$;\; $bestTour \gets path$ \EndIf
+    \State \Return
+  \EndIf
+  \For{$c = 1, \dots, n-1$ with $c$ unused}
+    \State mark $c$;\; \Call{Extend}{$path + c,\; cost + d(last,c)$};\; unmark $c$
+  \EndFor
+\EndProcedure
+\State $best \gets \infty$;\; \Call{Extend}{$(0),\, 0$}
+\end{algorithmic}
+\end{algorithm}
+
+There is no pruning on purpose. This solver is the oracle for Held--Karp, so simplicity matters more than speed.
+
+\subsection{Held--Karp}\label{sec:hk-design}
+
+\begin{algorithm}[H]
+\caption{Held--Karp subset dynamic programming}
+\begin{algorithmic}[1]
+\For{$u = 1, \dots, n-1$} \State $C(\{u\},u) \gets d(0,u)$ \EndFor
+\For{each set $S$ of non-depot cities, $|S| \ge 2$, in increasing bitmask order}
+  \For{$u \in S$}
+    \State $C(S,u) \gets \min_{v \in S\setminus\{u\}} \bigl[\, C(S\setminus\{u\},v) + d(v,u) \,\bigr]$;\; store the best $v$
+  \EndFor
+\EndFor
+\State $\OPT \gets \min_{u} \bigl[\, C(\text{all},u) + d(u,0) \,\bigr]$;\; follow stored predecessors backwards
+\end{algorithmic}
+\end{algorithm}
+
+This is the classic subset dynamic program \cite{heldkarp,bellman}. A set is an integer whose bit $i$ represents city $i+1$. The depot is not part of the mask, which halves the table. Each entry has an 8-byte cost and a 1-byte predecessor. The default limit is $n=20$ (86~MiB); larger inputs are reported as unsupported instead of exhausting memory.
+
+\subsection{MST double-tree}
+
+\begin{algorithm}[H]
+\caption{MST double-tree}
+\begin{algorithmic}[1]
+\State $T \gets \Call{Prim}{d, \text{root } 0}$ \Comment{array version}
+\State $walk \gets$ Euler circuit of $T$ with all edges doubled \Comment{implicit}
+\State $tour \gets$ first visits of $walk$ = DFS preorder of $T$;\; close at 0
+\end{algorithmic}
+\end{algorithm}
+
+The complete graph is dense, so Prim's algorithm \cite{prim} with an array is the right choice: $O(n^2)$ instead of $O(n^2\log n)$ with a binary heap. The preorder is exactly the shortcut Euler walk, so doubled edges are never stored. The analysis in Section~\ref{sec:mst-proof} is the standard one \cite{clrs}.
+
+\subsection{Nearest neighbor}
+
+\begin{algorithm}[H]
+\caption{Nearest neighbor}
+\begin{algorithmic}[1]
+\State $tour \gets (0)$;\; $current \gets 0$
+\For{$n-1$ times}
+  \State $c \gets$ nearest unvisited city to $current$
+  \State append $c$ to $tour$;\; $current \gets c$
+\EndFor
+\State close the tour at 0
+\end{algorithmic}
+\end{algorithm}
+
+\section{Correctness}
+
+\subsection{Brute force}
+
+\emph{Every tour is examined.} Induction on the number $r$ of unused cities: with $r=0$ the complete path is evaluated. With $r>0$ the loop tries every unused city $c$ next, and by the induction hypothesis the call with $r-1$ unused cities reaches every completion that starts with $c$. \emph{The best is kept}, because $best$ changes exactly when a strictly smaller cost appears. Fixing the depot loses nothing, since a closed tour can be written from any of its cities. \qed
+
+\subsection{Held--Karp}
+
+Let $C(S,u)$ be the minimum cost of a path from 0 that visits exactly the set $S$ and ends at $u \in S$. We prove the recurrence of Section~\ref{sec:hk-design} by induction on $|S|$. For $|S|=1$ the only path is $0 \to u$. For $|S| \ge 2$:
+
+\begin{itemize}
+\item[($\ge$)] Take an optimal path for $(S,u)$ and let $v$ precede $u$. Its prefix is a feasible path for $(S\setminus\{u\},v)$, so it costs at least $C(S\setminus\{u\},v)$. Hence $C(S,u) \ge C(S\setminus\{u\},v) + d(v,u) \ge$ the minimum.
+\item[($\le$)] For every $v \in S\setminus\{u\}$, an optimal path for $(S\setminus\{u\},v)$ followed by the edge $(v,u)$ is feasible for $(S,u)$. Hence $C(S,u)$ is at most every candidate.
+\end{itemize}
+
+Clearing a bit makes the mask smaller, so increasing mask order computes $S\setminus\{u\}$ before $S$. Every tour is a path over all non-depot cities ending at some $u$ plus the edge $(u,0)$, so the final minimum is $\OPT$. Stored predecessors attain each minimum, and each backward step removes one city from the set, so the reconstructed tour is valid and costs $\OPT$. The triangle inequality is never used. \qed
+
+\subsection{MST double-tree: 2-approximation}\label{sec:mst-proof}
+
+\textbf{Prim is correct.} Suppose the chosen edges lie in some MST $T$, and $e$ is the cheapest edge leaving the current tree. If $e \notin T$, the cycle in $T+e$ contains another edge $f$ leaving the tree with $w(f) \ge w(e)$, and $T-f+e$ is an MST containing all chosen edges and $e$.
+
+\begin{lemma}\label{lem:mst}
+$w(\MST) \le \OPT$.
+\end{lemma}
+\begin{proof}
+Removing one edge from an optimal tour leaves a spanning tree of cost at most $\OPT$.
+\end{proof}
+
+\begin{lemma}\label{lem:walk}
+The depth-first walk around the tree costs exactly $2\cdot w(\MST)$.
+\end{lemma}
+\begin{proof}
+The walk uses every tree edge twice, once in each direction, and $d$ is symmetric. It is an Euler circuit of the doubled tree.
+\end{proof}
+
+\begin{lemma}[needs the triangle inequality]\label{lem:shortcut}
+Shortcutting the walk to the first visit of each city gives a tour that costs at most the walk.
+\end{lemma}
+\begin{proof}
+Removing a repeated visit $x$ between $a$ and $b$ replaces $d(a,x)+d(x,b)$ by $d(a,b)$, which is not larger. Repeat this until each city appears once.
+\end{proof}
+
+\begin{theorem}
+For symmetric metric inputs, $\cost(\text{tour}) \le 2\cdot w(\MST) \le 2\cdot\OPT$.
+\end{theorem}
+\begin{proof}
+Combine Lemmas~\ref{lem:shortcut} and~\ref{lem:walk} for the first inequality and use Lemma~\ref{lem:mst} for the second.
+\end{proof}
+
+The triangle inequality is used only in Lemma~\ref{lem:shortcut}. Without it the output is still a valid tour and Lemmas~\ref{lem:mst} and~\ref{lem:walk} still hold, but the factor 2 is lost.
+
+\subsection{The guarantee fails without the triangle inequality}\label{sec:nonmetric-proof}
+
+\emph{Construction} ($n \ge 6$, $M \ge 3$, $m = n-2$). Depot edges have weights in $[1,1.2]$. A random Hamiltonian path $P$ over the leaves $1,\dots,n-1$, in which neighbours never have consecutive indices, has edges in $[1.5,2]$. All other leaf pairs have weight $M$.
+
+\begin{enumerate}
+\item \emph{Non-metric:} $d(i,j) = M \ge 3 > 2.4 \ge d(i,0)+d(0,j)$ for expensive pairs.
+\item \emph{The star at the depot is the unique MST:} any leaf-leaf edge in a spanning tree can be exchanged for a strictly cheaper depot edge.
+\item \emph{The preorder is $0,1,\dots,n-1$.} None of the pairs $(i,i+1)$ is in $P$, so all $m$ leaf edges cost $M$. The tour costs $H+mM$, where $H \in [2,2.4]$ is the sum of its two depot edges.
+\item $\OPT \le 2.4+2m$, the cost bound of the tour $0 \to P \to 0$.
+\end{enumerate}
+
+Therefore
+\[
+  \text{ratio} \;\ge\; \frac{2+mM}{2.4+2m}.
+\]
+It is above 2 whenever $M > 4 + 2.8/m$ and grows without limit, so this algorithm has no constant factor on non-metric inputs. For $n = 8, 10, 12$ the threshold is below 4.5.
+
+\emph{The ratio strictly increases with $M$.} A tour with $j$ expensive edges costs $a+jM$ with $a \ge 2+1.5(m-j)$. A tour with $j=m$ is never optimal, because $2+mM \ge 2+3m > 2.4+2m$. For $j \le m-1$, $(H+mM)/(a+jM)$ is strictly increasing, since $m a - j H \ge 3.5m - 2.4(m-1) > 0$. The ratio is the maximum of finitely many such functions. \qed
+
+\subsection{Nearest neighbor: valid, not optimal}
+
+Before step $s$ the tour holds $s$ distinct cities and \texttt{visited} marks exactly these. As $s<n$, an unvisited city exists and is appended. After $n-1$ steps every city appears once, and the cost sums the chosen edges and the return edge. \qed
+
+\emph{Counterexample to optimality.} Four points on a line at $0, 1, -1.5, 3.5$ (depot at 0). The greedy tour visits $1, -1.5, 3.5$ and costs $1+2.5+5+3.5 = 12$, while $\OPT = 10$ (cover the interval once in each direction). Early cheap choices can force expensive edges later. We claim no approximation factor for our solver; for metric inputs, the literature bounds the ratio by a logarithmic function of $n$ \cite{rosenkrantz}, not by a constant.
+
+\section{Time and space complexity}
+
+All bounds are worst case. No algorithm is randomized, so no expected bounds are needed. \textbf{The input matrix is counted separately:} $\Theta(n^2)$ space, $8n^2$ bytes (1.9~MiB for $n=500$). The optional $\Theta(n^3)$ triangle check is outside all timings.
+
+\begin{center}\small
+\begin{tabular}{@{}l l l L{0.47\textwidth}@{}}
+\toprule
+Algorithm & Time & Auxiliary space & Derivation \\
+\midrule
+Brute force & $\Theta(n!)$ & $\Theta(n)$ & fewer than $e\,(n-1)!$ recursion nodes, each scanning at most $n$ cities \\
+Held--Karp & $\Theta(n^2 2^n)$ & $\Theta(n 2^n)$ & $(n-1)2^{n-2}$ states, each scanning $n-1$ predecessors; table of $9(n-1)2^{n-1}$ bytes \\
+MST double-tree & $\Theta(n^2)$ & $\Theta(n)$ & $n$ Prim steps with two scans of $n$ cities; DFS is $\Theta(n)$ \\
+Nearest neighbor & $\Theta(n^2)$ & $\Theta(n)$ & $n-1$ steps, each scanning $n-1$ candidates \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\emph{Brute-force count.} There are $m!/r!$ nodes with $r$ cities unused, where $m=n-1$, and $\sum_r m!/r! < e\,m!$. The $m!$ nodes with $r=1$ each scan $m$ cities, which gives the matching lower bound. \emph{Held--Karp count.} There are $m\,2^{m-1}$ pairs $(S,u)$ with $u \in S$. The operation counts depend on $n$ and hardly on the distances, so best and worst cases have the same order.
+
+\section{Experimental methodology}
+
+\textbf{Instances.} All generators are seeded, and each saved file is listed with its seed and SHA-256 hash.
+
+\begin{center}\small
+\begin{tabular}{@{}l L{0.50\textwidth} L{0.32\textwidth}@{}}
+\toprule
+Family & Construction & Verified property \\
+\midrule
+uniform & uniform points in $[0,100]^2$, Euclidean & metric \\
+clustered & 4 random centres, Gaussian spread $\sigma=2.5$, Euclidean & metric \\
+grid & random nodes of a square lattice with at least $1.5n$ nodes, Euclidean & metric \\
+nonmetric & symmetric weights uniform in $[1,100]$ & at least one violated triangle \\
+adversarial & construction of Section~\ref{sec:nonmetric-proof} & star MST, expensive preorder, violated triangle \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Design.} The \emph{scaling} block has 5 instances $\times$ 5 repeats per family and size: brute force up to $n=11$, Held--Karp up to $n=18$, the polynomial methods up to $n=500$. The \emph{quality} block (H2, H3) has 20 instances per family and size, with one run each because costs are deterministic; its first five instances per family and size are also used in the scaling block. The \emph{adversarial} block (H4) has 5 base instances $\times$ 5 repeats for $n = 8, 10, 12$ and $M = 3, 5, 10, 30, 100$; the same base instance is reused for every $M$. A \emph{limits} block demonstrates a timeout and unsupported sizes.
+
+\textbf{Measurement.} Every measurement runs in a new process, one at a time, in one random order over all blocks. An untimed warm-up call comes first. The timed region contains solver calls only: parsing, validation, metric check, tour verification and output are excluded. Fast solvers are repeated for at least 2~ms and the mean per call is recorded. Memory is the peak working set kept by Windows for the whole process, so it has no sampling error but includes the runtime, the matrix and parsing buffers. We therefore also report the calculated size of the solver's arrays.
+
+\textbf{Statistics.} Repeats are reduced to a median per instance; instances are summarized by median and interquartile range (IQR). Hypothesis tables include 95\% bootstrap intervals over instances.
+
+\textbf{Verification.} Each tour is checked and its cost recomputed twice, in C++ and independently in Python. The analysis stops if the exact solvers disagree, or if a metric instance violates $w(\MST) \le \OPT$ or $\cost \le 2\cdot w(\MST)$.
+
+\textbf{Environment.} Intel Core i5-8265U (4 cores, 8 threads, 1.6~GHz base), 15.9~GB RAM (2.7~GB free at the start), Windows 11 build 26300, AC power. GCC 16.2.0 with \texttt{-std=c++17 -O2}; Python 3.12.10, NumPy 2.5.5, Matplotlib 3.11.2. Other programs were open and the CPU load was 22\% just before the start, so timings contain background noise.
+
+\section{Results}
+
+All 6,310 planned runs left a row in the raw data: 6,295 succeeded and 15 were the intended limit demonstrations (5 brute-force timeouts at $n=13$ with a 2~s limit, 5 brute-force runs at $n=14$ and 5 Held--Karp runs at $n=21$ reported as unsupported). All returned tours were valid. Held--Karp and brute force gave equal costs on all 150 shared instances. On all metric runs the double-tree cost was at most $1.962\cdot w(\MST)$, so the theorem check never failed.
+
+\subsection{Runtime}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.74\textwidth]{runtime_vs_n.png}
+\caption{Runtime per solver call. Exponential growth curves upwards even on log-log axes; polynomial growth approaches a straight line.}\label{fig:runtime}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Runtime in \textmu s per call, median of instance medians [IQR], four families together.}\label{tab:runtime}
+\input{tables/runtime}
+\end{table}
+
+\emph{Brute force} grew by a factor of 10.6 from $n=10$ to 11, close to the factor 11 of $n!$. At this rate $n=13$ would need about 20~s, which agrees with the timeout at 2~s. \emph{Held--Karp} grew by 5.1 from $n=14$ to 16 and by 4.7 from 16 to 18; $n^2 2^n$ predicts 5.2 and 5.1. It avoids recomputing the best path over the same set of cities for each order, which explains the widening gap to brute force. It is still exponential: each extra city slightly more than doubles the time.
+
+The two polynomial methods took about 1.2~ms and 0.36~ms at $n=500$. From $n=50$ to 100 they grew by 3.7 and 3.8, near the quadratic factor 4. Below $n=20$ the growth is slower than quadratic, because constant costs such as memory allocation still matter. Nearest neighbor scans the cities once per step and Prim's algorithm twice, plus tree building and traversal, which fits the measured factor of 3 to 5 between them.
+
+\subsection{Memory}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{memory_vs_n.png}
+\caption{Left: measured peak of the whole process (brute force, double-tree and nearest neighbor coincide). Right: calculated size of the solver arrays, compared with the input matrix.}\label{fig:memory}
+\end{figure}
+
+The process needs about 4.6~MiB before any solver starts. Only Held--Karp rises visibly above this level: 23.7~MiB at $n=18$, an increase of 19.1~MiB that equals the calculated table size of $9(n-1)2^{n-1}$ bytes. The other solvers use at most 24~KiB of arrays, too little to see in a process-level measurement. The increase to 6.5~MiB at $n=500$ is due to the matrix (1.9~MiB), not to the solvers.
+
+\subsection{Solution quality on metric inputs}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Quality block, $n = 10, 12, 14, 16$, median [IQR].}\label{tab:quality}
+{\setlength{\tabcolsep}{4.5pt}\input{tables/quality}}
+
+\medskip
+Which method was cheaper on the same instance (descriptive, not a registered hypothesis):
+
+\smallskip
+\input{tables/cheaper}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{ratio_by_family.png}
+\caption{Every instance of the quality block. No double-tree ratio exceeds 1.45, although the theorem only promises 2.}\label{fig:ratio}
+\end{figure}
+
+The median double-tree ratio is far below 2. The proof is pessimistic in two places: it bounds $\OPT$ by $w(\MST)$, although $\OPT$ was typically 1.2 to 1.6 times larger (Table~\ref{tab:exploratory}), and it ignores what shortcuts save. Nearest neighbor had the lower median in every family and was cheaper on 158 of the 240 instances, against 66 for double-tree. The method with the guarantee is therefore not the better one on typical inputs. The guarantee limits the worst case, which nearest neighbor cannot offer.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{gap_by_family_and_n.png}
+\caption{Median optimality gap by family and size. The wide bars show that single instances differ more than families do.}\label{fig:gap}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Exploratory description, computed after the results were seen.}\label{tab:exploratory}
+\input{tables/exploratory}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{quality_vs_n.png}
+\caption{Scaling block, metric families together. Left: true ratio. Right: ratio to the MST weight, a lower bound on $\OPT$; these values overstate the true ratio and must not be compared with the left panel.}\label{fig:quality}
+\end{figure}
+
+For $n \ge 20$ the optimum is unknown, so we divide by $w(\MST)$. From $n=50$ to 500 the medians stay between 1.49 and 1.75 for double-tree and between 1.36 and 1.63 for nearest neighbor, with no upward trend. Clustered inputs seem worst here but were best in Table~\ref{tab:quality}. Table~\ref{tab:exploratory} explains this: $\OPT$ is about $1.61\cdot w(\MST)$ on clustered inputs and only 1.25 to 1.33 on the others. At least for small $n$, the lower bound is weaker on clusters, so a high value need not mean a bad tour.
+
+\subsection{Breaking the triangle inequality}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{metric_vs_nonmetric.png}
+\caption{Double-tree without its assumption. Left: random inputs. Right: adversarial star of Section~\ref{sec:nonmetric-proof}.}\label{fig:nonmetric}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Median ratio to the optimum on the adversarial star.}\label{tab:adversarial}
+\input{tables/adversarial}
+\end{table}
+
+On random non-metric matrices the double-tree ratio exceeded 2 on 12 of 45 instances, with a maximum of 3.32; on metric inputs this never happened. On the adversarial star the ratio grows linearly with $M$, as the proof predicts, up to a median of 52. The control $M=3$ stays below 2, as expected. Tours remain valid, and Held--Karp remains exact because it never uses the triangle inequality. Nearest neighbor also gets worse, but it often finds cheap leaf edges, because it looks at actual distances. The preorder ignores the lengths of its shortcuts.
+
+\section{Hypotheses and discussion}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Decisions under the registered rules.}\label{tab:decisions}
+\input{tables/hypotheses}
+\end{table}
+
+\begin{itemize}
+\item \textbf{H1 is supported} with a large margin; Held--Karp was faster on every shared instance at both sizes.
+\item \textbf{H2 is supported}; all intervals lie far below 1.5.
+\item \textbf{H3 is supported only weakly.} The estimate of 6.1 points passes the threshold of 5, but the interval $[2.8, 10.5]$ also contains smaller differences. By size, the difference was 2.5, 5.6, 2.9 and 8.7 points, so it passed at only two of four sizes. The direction is steadier: clustered inputs had the smallest median gap at every size. A plausible reason is that most steps stay inside a cluster, where all choices are cheap, but we did not test this.
+\item \textbf{H4 is supported} for all three sizes, as the proof requires.
+\end{itemize}
+
+\textbf{Which algorithm when?} Up to about $n=11$ brute force is usable, but Held--Karp is the better exact choice from $n=7$ on. Up to about $n=20$ Held--Karp is practical: 63~ms at $n=18$, and by extrapolation about 0.3~s at $n=20$, where its table already needs 86~MiB. Beyond that, nearest neighbor is the fastest and was usually better on our metric inputs, while double-tree is the choice when a worst-case bound is required and the input is metric. On non-metric inputs neither fast method has a constant bound.
+
+\textbf{Anomalies.} (1) Double-tree was slower at $n=5$ than at $n=7$ (1.38 and 1.17~\textmu s). Such calls last about a microsecond, and we could not identify the cause. (2) Nearest neighbor grew by 5.5 instead of 4 from $n=100$ to 200. The matrix then grows from 78~KiB to 313~KiB and no longer fits the 256~KiB level-2 cache of one core. This may be the reason, but we did not measure cache misses. (3) Held--Karp and brute force are equally fast at $n=5$, where neither asymptotic bound is informative.
+
+\section{Limitations and threats to validity}
+
+\begin{itemize}
+\item \textbf{Timing noise.} The laptop ran other programs and changes its clock speed with temperature. The spread of five repeats (maximum minus minimum) was typically 33\% to 69\% of the median. Random order, medians and separate processes reduce the influence. Large factors are reliable; small differences are not.
+\item \textbf{Small sizes for quality.} True ratios are known only for $n \le 18$. We cannot conclude how they behave for larger $n$.
+\item \textbf{Synthetic inputs.} Three generators with fixed parameters do not represent road networks or real maintenance routes. Another cluster count or spread could change H3.
+\item \textbf{Fixed tie-breaking and depot.} Grid inputs contain many ties; a different rule or depot could change both fast methods.
+\item \textbf{Memory.} The process peak hides small arrays, and the calculated size leaves out allocator overhead.
+\item \textbf{One machine and compiler.} Absolute times do not transfer; growth and quality should.
+\end{itemize}
+
+\section{Conclusion}
+
+Each algorithm pays in a different way. Brute force pays with time, Held--Karp with memory as well, and the fast methods with quality. Held--Karp extends exact solutions from about 11 to about 20 cities on this laptop. The double-tree guarantee is safe but pessimistic on metric inputs, and the unguarded greedy method was usually better. The guarantee depends entirely on the triangle inequality: when we removed it, the ratio grew as far as the edge weight allowed. Checking the assumption is therefore part of using the algorithm.
+
+\section*{AI-use statement}
+
+This project was produced with substantial help from an AI assistant, Claude Code (Anthropic, model Claude Opus 5.6). The assistant wrote the source code, tests, scripts, proofs, documentation and the text of this report, including the first version of the interpretation, and it ran the experiments on the student's computer. The assistant proposed the hypotheses; the student revised and fixed them before the experiments, supplied the requirements, and approved the design. All data come from real executed runs; none were invented or removed. The bibliographic details of the references were checked online.
+
+% TODO: complete this truthfully before submission.
+\textbf{[STUDENT TO COMPLETE TRUTHFULLY BEFORE SUBMISSION: which parts you checked, changed or rewrote yourself, and any other tools or sources you used.]}
+
+\begin{thebibliography}{9}
+\bibitem{heldkarp} M.~Held and R.~M. Karp. A dynamic programming approach to sequencing problems. \emph{Journal of the Society for Industrial and Applied Mathematics}, 10(1):196--210, 1962. \href{https://doi.org/10.1137/0110015}{doi:10.1137/0110015}
+\bibitem{bellman} R.~Bellman. Dynamic programming treatment of the travelling salesman problem. \emph{Journal of the ACM}, 9(1):61--63, 1962. \href{https://doi.org/10.1145/321105.321111}{doi:10.1145/321105.321111}
+\bibitem{rosenkrantz} D.~J. Rosenkrantz, R.~E. Stearns and P.~M. Lewis. An analysis of several heuristics for the traveling salesman problem. \emph{SIAM Journal on Computing}, 6(3):563--581, 1977. \href{https://doi.org/10.1137/0206041}{doi:10.1137/0206041}
+\bibitem{prim} R.~C. Prim. Shortest connection networks and some generalizations. \emph{Bell System Technical Journal}, 36(6):1389--1401, 1957. \href{https://doi.org/10.1002/j.1538-7305.1957.tb01515.x}{doi:10.1002/j.1538-7305.1957.tb01515.x}
+\bibitem{clrs} T.~H. Cormen, C.~E. Leiserson, R.~L. Rivest and C.~Stein. \emph{Introduction to Algorithms}, 4th edition. MIT Press, 2022.
+\end{thebibliography}
+
+\clearpage
+\appendix
+\section{Reproduction and evidence}
+
+One command rebuilds the program, runs all tests and regenerates every instance, measurement, table and plot:
+
+\begin{verbatim}
+.venv\Scripts\python scripts\run_all.py --profile full
+\end{verbatim}
+
+\path{README.md} describes setup, input format, JSON output and exit codes. Raw data: \path{data/raw/results.csv} (one row per run) and \path{data/raw/environment.json}. Seeds and hashes: \path{data/instances/full/manifest.json}. The automated tests comprise 30 C++ tests (3,843 checks) and 8 Python tests; all passed.
+
+\subsection{Run status}
+\begin{center}\small\input{tables/status}\end{center}
+
+\subsection{Growth compared with theory}
+\begin{center}\small\input{tables/growth}\end{center}
+
+\subsection{Memory}
+\begin{center}\small\input{tables/memory}\end{center}
+
+\subsection{Ratio to the MST lower bound (optimum unknown)}
+$\MST \le \OPT$, so these values overstate the true ratio. They are not optimality gaps.
+\begin{center}\small\input{tables/lower_bound}\end{center}
+
+\subsection{Non-metric inputs}
+Random non-metric matrices: the double-tree ratio exceeded 2 on 12 of 45 instances (maximum 3.32). Ratio to the optimum:
+\begin{center}\small\input{tables/nonmetric}\end{center}
+
+The adversarial star results are in Table~\ref{tab:adversarial}.
+
+\end{document}

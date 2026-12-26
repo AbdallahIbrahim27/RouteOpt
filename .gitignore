@@ -10,3 +10,4 @@ data/instances/full/*_n200_*.txt
 data/instances/full/*_n500_*.txt
 data/raw/results.partial.csv
 report/*.pdf
+report/latex/figures/

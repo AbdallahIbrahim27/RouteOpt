@@ -1,0 +1,24 @@
+\begin{tabular}{@{}l r *{4}{>{\raggedleft\arraybackslash}p{2.5cm}}@{}}
+\toprule
+Algorithm & n & Peak process (MiB) & Peak before solver (MiB) & Solver arrays, calculated (KiB) & Matrix (KiB) \\
+\midrule
+Brute force & 5 & 4.59 & 4.59 & 0.04 & 0.20 \\
+Brute force & 10 & 4.58 & 4.58 & 0.09 & 0.78 \\
+Brute force & 11 & 4.58 & 4.58 & 0.10 & 0.95 \\
+Held--Karp & 5 & 4.59 & 4.59 & 0.56 & 0.20 \\
+Held--Karp & 10 & 4.62 & 4.58 & 40.50 & 0.78 \\
+Held--Karp & 14 & 5.51 & 4.59 & 936.00 & 1.53 \\
+Held--Karp & 16 & 8.81 & 4.58 & 4,320.00 & 2.00 \\
+Held--Karp & 18 & 23.72 & 4.59 & 19,584.00 & 2.53 \\
+MST double-tree & 5 & 4.58 & 4.58 & 0.24 & 0.20 \\
+MST double-tree & 10 & 4.59 & 4.59 & 0.48 & 0.78 \\
+MST double-tree & 14 & 4.59 & 4.59 & 0.67 & 1.53 \\
+MST double-tree & 16 & 4.58 & 4.58 & 0.77 & 2.00 \\
+MST double-tree & 500 & 6.52 & 6.52 & 23.93 & 1,953.12 \\
+Nearest neighbor & 5 & 4.59 & 4.59 & 0.02 & 0.20 \\
+Nearest neighbor & 10 & 4.59 & 4.59 & 0.05 & 0.78 \\
+Nearest neighbor & 14 & 4.58 & 4.58 & 0.07 & 1.53 \\
+Nearest neighbor & 16 & 4.59 & 4.59 & 0.08 & 2.00 \\
+Nearest neighbor & 500 & 6.52 & 6.52 & 2.44 & 1,953.12 \\
+\bottomrule
+\end{tabular}
