@@ -21,7 +21,7 @@ bool next_line(std::istream& in, std::string& line) {
     return false;
 }
 
-}  // namespace
+} 
 
 Instance read_instance(std::istream& in) {
     std::string line, token;
